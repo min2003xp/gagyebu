@@ -257,8 +257,13 @@ kdlg.addEventListener('click', async e => {
   if (e.target === kdlg || e.target.closest('[data-close]')) return kdlg.close();
   const c = e.target.closest('[data-copy]');
   if (!c) return;
-  try { await navigator.clipboard.writeText($('#' + c.dataset.copy).textContent); toast('복사했어요'); }
-  catch { toast('복사가 안 돼요. 길게 눌러 복사해 주세요'); }
+  // 결과는 버튼에 바로 보여 준다 (toast 는 열려 있는 창 뒤에 가려진다)
+  const code = $('#' + c.dataset.copy);
+  let ok = false;
+  try { await navigator.clipboard.writeText(code.textContent); ok = true; }
+  catch { getSelection().selectAllChildren(code); ok = document.execCommand('copy'); }
+  c.textContent = ok ? '✓ 복사됨' : '길게 눌러 복사';
+  setTimeout(() => { c.textContent = '복사'; }, 4000);
 });
 kdlg.addEventListener('close', () => { $('#key-token').textContent = ''; });   // 화면에 키를 남기지 않는다
 

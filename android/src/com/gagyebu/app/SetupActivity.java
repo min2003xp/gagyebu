@@ -2,6 +2,7 @@ package com.gagyebu.app;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -21,14 +22,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /** 결제 알림 설정: 알림 접근 허용, 연결 키, 받을 앱 */
 public class SetupActivity extends Activity {
-  private static final Pattern TOKEN = Pattern.compile("gb_[0-9a-f]{64}");
   private Vault vault;
   private LinearLayout box;
-  private TextView access, keyState, status;
+  private TextView access, keyState, keyError, status;
   private EditText key;
   private Button forget;
 
@@ -83,6 +82,11 @@ public class SetupActivity extends Activity {
     text("2. 연결 키", 17, true);
     keyState = text("", 14, false);
     button("가계부 열어서 키 만들기", v -> startActivity(new Intent(this, MainActivity.class).putExtra("open", true)));
+    button("복사한 키로 연결하기", v -> saveKey(copied()));
+    keyError = text("", 14, false);
+    keyError.setTextColor(0xFFE5735F);
+    keyError.setVisibility(View.GONE);
+    text("버튼이 안 되면 아래 칸에 직접 붙여 넣어 주세요.", 13, false);
     key = new EditText(this);
     key.setHint("gb_ 로 시작하는 연결 키");
     key.setSingleLine(true);
@@ -90,7 +94,7 @@ public class SetupActivity extends Activity {
     key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
     key.setSaveEnabled(false);
     box.addView(key);
-    button("연결 키 저장하고 확인", v -> saveKey());
+    button("직접 넣은 키로 연결하기", v -> saveKey(key.getText().toString()));
     forget = button("이 폰에서 연결 키 지우기", v -> { vault.clearToken(); vault.setStatus(""); refresh(); toast("지웠어요"); });
 
     text("3. 결제 알림을 받을 앱", 17, true);
@@ -124,15 +128,25 @@ public class SetupActivity extends Activity {
     status.setText((s.isEmpty() ? "아직 보낸 결제 알림이 없어요" : s) + (w > 0 ? "\n보내기 대기 " + w + "건" : ""));
   }
 
-  private void saveKey() {
-    String t = key.getText().toString().trim();
-    if (!TOKEN.matcher(t).matches()) { toast("연결 키 모양이 아니에요. gb_ 로 시작하는 값을 그대로 붙여 넣어 주세요"); return; }
+  /** 버튼을 눌렀을 때만 복사해 둔 글자를 읽는다 */
+  private String copied() {
+    ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip();
+    CharSequence s = c == null || c.getItemCount() == 0 ? null : c.getItemAt(0).coerceToText(this);
+    return s == null ? "" : s.toString();
+  }
+
+  private void fail(String why) { keyError.setText(why); keyError.setVisibility(View.VISIBLE); }
+
+  private void saveKey(String input) {
+    String t = PairKey.find(input);
+    if (t == null) { fail(PairKey.problem(input)); return; }
+    keyError.setVisibility(View.GONE);
     toast("확인하는 중…");
     Relay.IO.execute(() -> {
       int code = Relay.post(t, "연결 확인").code;    // 결제 글이 아니라서 서버는 키만 확인하고 아무것도 저장하지 않는다
       runOnUiThread(() -> {
-        if (code != 200) { toast(code == 401 ? "서버가 모르는 키예요. 새로 만들어 주세요" : code == 0 ? "인터넷 연결을 확인해 주세요" : "서버 오류 (" + code + ")"); return; }
-        try { vault.setToken(t); } catch (Exception e) { toast("폰에 저장하지 못했어요"); return; }
+        if (code != 200) { fail(code == 401 ? "서버가 모르는 키예요. 이미 끊은 키일 수 있으니 새로 만들어 주세요." : code == 0 ? "서버에 연결하지 못했어요. 인터넷을 확인해 주세요." : "서버 오류 (" + code + ")"); return; }
+        try { vault.setToken(t); } catch (Exception e) { fail("키는 맞는데 폰에 저장하지 못했어요."); return; }
         key.setText("");
         getSystemService(ClipboardManager.class).clearPrimaryClip();   // 복사해 둔 키를 남기지 않는다
         vault.setStatus("");

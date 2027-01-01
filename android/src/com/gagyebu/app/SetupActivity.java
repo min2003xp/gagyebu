@@ -134,7 +134,7 @@ public class SetupActivity extends Activity {
     title = text(page, "", 24, cText, true, 0);
     lead = text(page, "", 15, cMuted, false, 6);
     allow = new Step("1.", "알림 읽기 허용", "목록에서 '우리집 가계부'를 켜 주세요. 결제 알림만 쓰고, 인증번호나 대화는 보내지 않아요.", "허용하러 가기", this::openAccess);
-    connect = new Step("2.", "가계부와 연결", "가계부가 열리면 '이 앱에 연결하기'를 눌러 주세요.", "연결하기",
+    connect = new Step("2.", "가계부와 연결", "누르면 가계부가 잠깐 열렸다가 바로 연결돼요.", "연결하기",
         () -> openLedger(true));
     error = text(page, "", 14, cWarn, false, 12);
     error.setVisibility(View.GONE);
@@ -180,6 +180,7 @@ public class SetupActivity extends Activity {
         .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(this, PayListener.class).flattenToString()));
   }
   private void openLedger(boolean toConnect) {
+    error.setVisibility(View.GONE);
     startActivity(new Intent(this, MainActivity.class).putExtra("open", true).putExtra("connect", toConnect));
   }
 
@@ -220,7 +221,7 @@ public class SetupActivity extends Activity {
   // 연결 키 --------------------------------------------------------------
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); receiveKey(i); }
 
-  /** 가계부의 '이 앱에 연결하기'가 넘겨준 키를 받는다 */
+  /** 가계부가 넘겨준 키를 받는다 */
   private void receiveKey(Intent i) {
     String k = i.getStringExtra("key"), pair = i.getStringExtra("pair");
     i.replaceExtras((Bundle) null);   // 키를 화면 정보에 남기지 않는다

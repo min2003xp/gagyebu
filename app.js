@@ -257,7 +257,7 @@ const inApp = (() => {
 //  #pair=번호    : 그냥 열었다 -> 나중에 '이 폰 연결하기'를 누르면 쓴다
 let pair = null, wantConnect = false, seenPair = '', connecting = false;
 function readPair() {
-  const m = location.hash.match(/^#(connect|pair)=([0-9a-f]{32})$/);
+  const m = location.hash.match(/^#(connect|pair)(?:=|%3D)([0-9a-f]{32})$/);
   if (!m) return;
   history.replaceState(null, '', location.pathname + location.search);   // 주소에 남기지 않는다
   if (m[2] === seenPair) return;   // 같은 주소가 두 번 열려도 연결은 한 번만
@@ -301,14 +301,14 @@ async function connectDevice() {
   try { await makeKey(); } finally { connecting = false; }
 }
 async function makeKey() {
-  const label = prompt('이 폰을 뭐라고 부를까요?', `${names()[me]} 폰`);
+  // 우리 안드로이드 앱에서 열었으면 묻지 않고 키를 앱에 바로 넘긴다 (앱이 일회용 번호를 확인한다)
+  const direct = inApp && !!pair;
+  const label = direct ? `${names()[me]} 폰` : prompt('이 폰을 뭐라고 부를까요?', `${names()[me]} 폰`);
   if (!label || !label.trim()) return;
   // 만들어 놓고 한 번도 안 쓴 내 키는 정리한다 (키는 한 번만 보여서 다시 쓸 수 없다)
   await store.refreshDevices();
   for (const d of (D().devices || []).filter(x => x.who === me && !x.lastUsedAt)) await store.revokeIngestDevice(d.id);
   const token = await store.createIngestDevice(label.trim().slice(0, 20));
-  // 우리 안드로이드 앱에서 열었으면 버튼 하나로 키를 앱에 바로 넘긴다
-  const direct = inApp && !!pair;
   $('#key-direct').hidden = !direct;
   $('#key-copy').hidden = direct;
   if (direct) $('#key-connect').href = `intent://setup#Intent;scheme=gagyebu;package=com.gagyebu.app;S.key=${token};S.pair=${pair};end`;
@@ -318,7 +318,9 @@ async function makeKey() {
   $('#key-url').textContent = store.ingestUrl;
   $('#key-token').textContent = token;
   kdlg.showModal();
+  if (direct) location.href = $('#key-connect').href;   // 크롬이 막으면 창에 남은 버튼을 누르면 된다
 }
+document.addEventListener('visibilitychange', () => { if (document.hidden && kdlg.open && !$('#key-direct').hidden) { pair = null; kdlg.close(); } });   // 앱으로 넘어갔다
 
 function ingestBlock() {
   if (store.mode !== 'cloud') return '';
@@ -1455,6 +1457,8 @@ document.addEventListener('click', async e => {
     btn.disabled = false;
   }
   else if (act === 'add-device') {
+    // 한 번 누르면 바로 연결되니까, 이미 연결돼 있으면 실수로 누른 건지 확인한다
+    if (inApp && pair && (D().devices || []).some(d => d.who === me && d.lastUsedAt) && !confirm('이미 연결된 폰이 있어요. 이 폰을 새로 연결할까요?')) return;
     try { await connectDevice(); } catch (err) { toast('연결하지 못했어요: ' + err.message); }
   }
   else if (act === 'del-device') {

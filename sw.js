@@ -19,14 +19,17 @@ self.addEventListener('activate', e => {
 });
 
 // 앱 파일은 '인터넷 먼저, 안 되면 저장해 둔 것' → 업데이트가 바로 반영된다
-// (no-cache: 브라우저가 10분 동안 들고 있는 옛 파일 대신 서버에 새 버전이 있는지 꼭 확인)
+// GitHub 의 중간 서버가 파일마다 최대 10분씩 옛것을 들고 있어서, 올린 직후에는 새 파일과 옛 파일이 섞여 온다.
+// 주소 끝에 시각을 붙이면 중간 서버를 건너뛰고 항상 같은 판을 받는다. (저장은 원래 주소로 해서 쌓이지 않는다)
+const fresh = url => { const u = new URL(url); u.searchParams.set('t', Date.now()); return fetch(u, { cache: 'no-store' }); };
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  url.hash = '';   // '#' 뒤의 일회용 번호는 저장하지 않는다
   e.respondWith(
-    fetch(e.request, { cache: 'no-cache' })
+    fresh(url)
       .then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(url, copy)); }
         return res;
       })
       .catch(() => caches.match(e.request).then(r => r || caches.match('./'))),

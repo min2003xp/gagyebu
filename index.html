@@ -2,6 +2,8 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <!-- 이 앱과 우리 서버 말고는 코드를 불러오거나 데이터를 보낼 수 없게 막는다 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://vhxbwcuyjbyzaxsmdbct.supabase.co wss://vhxbwcuyjbyzaxsmdbct.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2f7d6d">
   <title>우리집 가계부</title>
@@ -237,13 +239,36 @@
     </div>
   </dialog>
 
+  <dialog id="inbox-dialog" class="sheet">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2>확인할 결제</h2>
+        <button type="button" class="icon-btn" data-close aria-label="닫기">✕</button>
+      </div>
+      <div id="inbox-list"></div>
+    </div>
+  </dialog>
+
+  <dialog id="key-dialog" class="sheet">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2>연결 키</h2>
+        <button type="button" class="icon-btn" data-close aria-label="닫기">✕</button>
+      </div>
+      <p class="muted" style="margin:0">이 키는 <b>지금 한 번만</b> 보여요. 자동화 앱에 바로 붙여 넣어 주세요. 잃어버리면 연결을 끊고 새로 만들면 돼요.</p>
+      <div class="field"><span class="field-label">보낼 주소 (URL)</span>
+        <div class="key-row"><code id="key-url"></code><button type="button" class="btn small" data-copy="key-url">복사</button></div></div>
+      <div class="field"><span class="field-label">헤더 이름</span>
+        <div class="key-row"><code id="key-header">x-ingest-token</code><button type="button" class="btn small" data-copy="key-header">복사</button></div></div>
+      <div class="field"><span class="field-label">헤더 값 (연결 키)</span>
+        <div class="key-row"><code id="key-token"></code><button type="button" class="btn small" data-copy="key-token">복사</button></div></div>
+      <p class="muted" style="margin:0">🔒 이 키로는 대기함에 넣기만 할 수 있고, 가계부를 볼 수는 없어요. 그래도 남에게 보내지 마세요.</p>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script type="module" src="app.js"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(console.error));
-    }
-  </script>
+  <script src="sw-register.js"></script>
 </body>
 </html>

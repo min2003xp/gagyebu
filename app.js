@@ -137,6 +137,146 @@ function toast(msg) {
   toast.timer = setTimeout(() => el.classList.remove('show'), 1800);
 }
 
+/* ---------- 결제 알림 확인 대기함 ---------- */
+const inbox = () => (D().inbox || []).filter(i => i.status === 'pending').sort((a, b) => b.createdAt - a.createdAt);
+// 알림에 나온 이름 -> 내가 등록한 결제수단 이름에서 찾을 글자
+const ISSUER_WORDS = { 국민: ['국민', 'KB'], 농협: ['농협', 'NH'], 비씨: ['비씨', 'BC'], 기업: ['기업', 'IBK'], 성남: ['성남', 'chak'], chak: ['성남', 'chak', '지역'] };
+const isVoucher = i => ['성남', '온누리', 'chak'].includes(i.issuer);
+
+function guessPay(i) {
+  const words = (ISSUER_WORDS[i.issuer] || [i.issuer]).map(w => w.toLowerCase());
+  const same = pays().filter(p => (p.kind === 'prepaid') === isVoucher(i));
+  const hit = same.filter(p => words.some(w => p.name.toLowerCase().includes(w)));
+  if (hit.length < 2) return hit[0]?.id || null;
+  // 비슷한 이름이 여럿이면 그 사람이 더 많이 쓴 것. 비기면 직접 고르게 둔다
+  const used = hit.map(p => [p.id, D().transactions.filter(t => t.paymentId === p.id && t.who === i.who).length]).sort((a, b) => b[1] - a[1]);
+  return used[0][1] > used[1][1] ? used[0][0] : null;
+}
+// 같은 가게에서 지난번에 고른 카테고리
+function guessCat(i) {
+  if (!i.merchant) return null;
+  const last = D().transactions
+    .filter(t => t.type === 'expense' && t.memo === i.merchant && cats('expense').some(c => c.id === t.categoryId))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0))[0];
+  return last?.categoryId || null;
+}
+const inboxTx = i => ({
+  type: i.kind === 'charge' ? 'charge' : 'expense', amount: i.amount || 0, date: i.date, who: i.who, memo: i.merchant,
+  categoryId: i.kind === 'charge' ? null : guessCat(i), paymentId: guessPay(i), excluded: false, paidAmount: null,
+});
+// 취소 알림과 짝이 되는 지출: 금액과 가게가 모두 같아야 한다 (엉뚱한 내역을 지우지 않게)
+const cancelTarget = i => {
+  if (!i.amount || !i.merchant) return {};
+  const pending = inbox().find(x => x.kind === 'expense' && x.amount === i.amount && x.merchant === i.merchant);
+  if (pending) return { pending };
+  const tx = D().transactions
+    .filter(t => t.type === 'expense' && t.amount === i.amount && t.memo === i.merchant && t.date <= i.date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  return { tx };
+};
+
+function inboxCard(i) {
+  const id = `data-id="${esc(i.id)}"`;
+  const t = inboxTx(i);
+  const d = new Date(i.date + 'T00:00');
+  const sub = [`${d.getMonth() + 1}월 ${d.getDate()}일`, payName(t.paymentId) || i.issuer, names()[i.who]].filter(Boolean).map(esc).join(' · ');
+  const skip = `<button class="btn small" data-act="inbox-skip" ${id}>무시</button>`;
+  const editBtn = (label, main) => `<button class="btn small ${main ? 'primary' : ''}" data-act="inbox-edit" ${id}>${label}</button>`;
+  let icon, title, buttons, note = '';
+  if (i.kind === 'cancel') {
+    const m = cancelTarget(i);
+    icon = '↩️'; title = `${i.merchant || '결제'} 취소`;
+    note = m.pending ? '아래 대기 중인 결제와 짝이에요.' : m.tx ? `${Number(m.tx.date.slice(5, 7))}월 ${Number(m.tx.date.slice(8))}일 내역과 짝이에요.`
+      : '짝이 되는 지출을 못 찾았어요. 내역에 있으면 직접 고쳐 주세요.';
+    buttons = skip + (m.pending || m.tx ? `<button class="btn small primary" data-act="inbox-cancel" ${id}>${m.pending ? '둘 다 지우기' : '그 지출 지우기'}</button>` : '');
+  } else if (i.kind === 'charge') {
+    icon = '🎫'; title = `${payName(t.paymentId) || '상품권'} 충전`;
+    note = '할인 충전이면 실제 낸 돈을 적어 주세요.';
+    buttons = skip + editBtn('확인하고 저장', true);
+  } else {
+    const c = t.categoryId && catById(t.categoryId);
+    const quick = c && i.amount && t.paymentId && !i.maybeDup;   // 다 알 때만 한 번에 저장
+    icon = c ? c.emoji : '❔'; title = i.merchant || '가게 이름을 못 읽었어요';
+    buttons = skip + (quick ? editBtn('수정') + `<button class="btn small primary" data-act="inbox-ok" ${id}>${esc(c.name)}(으)로 저장</button>` : editBtn('카테고리 고르기', true));
+  }
+  if (i.maybeDup) note = `<span class="stale">⚠️ 방금 같은 금액의 알림이 또 있었어요. 중복이면 무시를 눌러 주세요.</span> ${note}`;
+  return `<div class="inbox-item">
+    <div class="inbox-top"><span class="dot" style="--c:${t.categoryId ? catColor(t.categoryId) : '#8a5cc7'}">${esc(icon)}</span>
+      <span class="tx-main"><b>${esc(title)}</b><small>${sub}</small></span>
+      <span class="tx-amt">${i.amount ? won(i.amount) : '금액 확인'}</span></div>
+    ${note ? `<p class="muted">${note}</p>` : ''}
+    ${i.raw ? `<details><summary>알림 원문</summary><pre>${esc(i.raw)}</pre></details>` : ''}
+    <div class="inbox-btns">${buttons}</div>
+  </div>`;
+}
+
+const idlg = $('#inbox-dialog');
+function renderInbox() {
+  const list = inbox();
+  $('#inbox-list').innerHTML = list.map(inboxCard).join('') || '<p class="muted">확인할 결제가 없어요. 👍</p>';
+}
+idlg.addEventListener('click', e => { if (e.target === idlg || e.target.closest('[data-close]')) idlg.close(); });
+
+async function inboxAction(act, id) {
+  const i = inbox().find(x => x.id === id);
+  if (!i) return toast('이미 처리한 내역이에요');
+  if (act === 'inbox-edit') return openTx({ tx: inboxTx(i), inboxId: i.id });
+  if (act === 'inbox-ok') {
+    const tx = inboxTx(i);
+    await store.confirmInbox(i.id, tx);
+    await log('add', 'tx', txText(tx));
+    return toast('저장했어요');
+  }
+  if (act === 'inbox-skip') {
+    if (!confirm(`${i.merchant || '이 결제'} ${i.amount ? won(i.amount) : ''}\n가계부에 넣지 않고 지울까요?`)) return;
+    await store.dismissInbox(i.id);
+    return toast('무시했어요');
+  }
+  // 결제 취소
+  const m = cancelTarget(i);
+  if (m.pending) { await store.dismissInbox(m.pending.id); await store.dismissInbox(i.id); return toast('결제와 취소를 같이 지웠어요'); }
+  if (!m.tx || !confirm(`${m.tx.date}\n${txText(m.tx)}\n\n이 지출을 가계부에서 지울까요?`)) return;
+  await store.deleteTx(m.tx.id);
+  await log('delete', 'tx', txText(m.tx) + ' (결제 취소)');
+  await store.dismissInbox(i.id);
+  toast('취소된 지출을 지웠어요');
+}
+
+/* ---------- 자동 입력 연결 (설정) ---------- */
+const kdlg = $('#key-dialog');
+kdlg.addEventListener('click', async e => {
+  if (e.target === kdlg || e.target.closest('[data-close]')) return kdlg.close();
+  const c = e.target.closest('[data-copy]');
+  if (!c) return;
+  try { await navigator.clipboard.writeText($('#' + c.dataset.copy).textContent); toast('복사했어요'); }
+  catch { toast('복사가 안 돼요. 길게 눌러 복사해 주세요'); }
+});
+kdlg.addEventListener('close', () => { $('#key-token').textContent = ''; });   // 화면에 키를 남기지 않는다
+
+async function connectDevice() {
+  const label = prompt('이 폰을 뭐라고 부를까요?', `${names()[me]} 폰`);
+  if (!label || !label.trim()) return;
+  const token = await store.createIngestDevice(label.trim().slice(0, 20));
+  $('#key-url').textContent = store.ingestUrl;
+  $('#key-token').textContent = token;
+  kdlg.showModal();
+}
+
+function ingestBlock() {
+  if (store.mode !== 'cloud') return '';
+  const body = !store.inboxReady ? '<div class="tip">아직 서버 준비가 안 됐어요. (005_inbox.sql 실행 필요)</div>'
+    : `${(D().devices || []).map(d => `<div class="rec-row">
+        <span class="tx-main"><b>${esc(d.label || '이름 없는 폰')}</b><small>${esc(names()[d.who])} · ${d.lastUsedAt ? `마지막 수신 ${new Date(d.lastUsedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '아직 받은 알림 없음'}</small></span>
+        <button class="btn small danger" data-act="del-device" data-id="${esc(d.id)}">끊기</button>
+      </div>`).join('')}
+      <button class="btn primary block" data-act="add-device">+ 이 폰 연결하기</button>`;
+  return `<div class="card pad">
+    <h3>📥 결제 자동 입력</h3>
+    <p class="muted">폰의 자동화 앱이 결제 알림을 보내면 <b>확인할 결제</b>에 쌓여요. 확인을 눌러야 가계부에 들어가요. 폰을 잃어버리면 바로 끊어 주세요.</p>
+    ${body}
+  </div>`;
+}
+
 /* ---------- 고정 지출·수입 자동 추가 ---------- */
 let applying = false;
 async function applyRecurring() {
@@ -175,6 +315,7 @@ function render() {
     renderAuth();
     return;
   }
+  if (idlg.open) renderInbox();
   const [y, m] = current.split('-');
   $('#month-label').textContent = `${y}년 ${Number(m)}월`;
   $('.topbar').classList.toggle('hidden', view === 'settings');
@@ -267,6 +408,14 @@ function renderList() {
   const exp = sum(list, 'expense');
   const news = unseen();
   let html = '';
+  const waiting = inbox();
+  if (waiting.length) {
+    html += `<button class="news-banner" data-act="open-inbox">
+      <span style="font-size:22px">📥</span>
+      <span class="tx-main"><b>확인할 결제 ${waiting.length}건</b><small>${esc(waiting[0].merchant || waiting[0].issuer)} ${waiting[0].amount ? won(waiting[0].amount) : ''}</small></span>
+      <span class="go">확인</span>
+    </button>`;
+  }
   if (news.length) {
     const d = buildDigest(news, names()[other()]);
     html += `<button class="news-banner" data-act="open-news">
@@ -736,6 +885,8 @@ function renderSettings() {
       <button class="btn block" data-act="open-news">최근 변경 기록 보기</button>
     </div>
 
+    ${ingestBlock()}
+
     <div class="card pad">
       <h3>이름</h3>
       <div class="name-row">
@@ -788,13 +939,13 @@ let form = null;
 
 $('#tx-day').innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}일</option>`).join('');
 
-function openTx({ mode = 'tx', tx = null, type = null, paymentId = null } = {}) {
+function openTx({ mode = 'tx', tx = null, type = null, paymentId = null, inboxId = null } = {}) {
   form = {
-    mode, id: tx?.id || null, type: tx?.type || type || 'expense', categoryId: tx?.categoryId || null, who: tx?.who || me,
+    mode, inboxId, id: tx?.id || null, type: tx?.type || type || 'expense', categoryId: tx?.categoryId || null, who: tx?.who || me,
     paymentId: tx?.paymentId || paymentId || null,
   };
-  $('#tx-title').textContent = mode === 'recurring' ? '고정 지출·수입 추가' : tx ? '내역 수정' : '내역 추가';
-  $('#tx-amount').value = tx ? fmt(tx.amount) : '';
+  $('#tx-title').textContent = mode === 'recurring' ? '고정 지출·수입 추가' : inboxId ? '결제 확인' : tx ? '내역 수정' : '내역 추가';
+  $('#tx-amount').value = tx?.amount ? fmt(tx.amount) : '';
   $('#tx-memo').value = tx?.memo || '';
   $('#tx-paid').value = tx?.paidAmount ? fmt(tx.paidAmount) : '';
   $('#tx-excluded').checked = !!tx?.excluded;
@@ -1065,6 +1216,10 @@ $('#tx-form').addEventListener('submit', async e => {
         await store.updateTx(form.id, { ...base, date });
         await log('update', 'tx', txText(base) + (old && old.amount !== amount ? ` (원래 ${won(old.amount)})` : ''));
         toast('수정했어요');
+      } else if (form.inboxId) {
+        await store.confirmInbox(form.inboxId, { ...base, date });
+        await log('add', 'tx', txText(base));
+        toast('저장했어요');
       } else {
         await store.addTx({ ...base, date });
         await log('add', 'tx', txText(base));
@@ -1250,6 +1405,20 @@ document.addEventListener('click', async e => {
   else if (act === 'add-recurring') openTx({ mode: 'recurring' });
   else if (act === 'add-asset') openAsset();
   else if (act === 'open-news') openNews();
+  else if (act === 'open-inbox') { renderInbox(); idlg.showModal(); }
+  else if (act.startsWith('inbox-')) {
+    btn.disabled = true;
+    try { await inboxAction(act, btn.dataset.id); } catch (err) { toast('처리하지 못했어요: ' + err.message); }
+    btn.disabled = false;
+  }
+  else if (act === 'add-device') {
+    try { await connectDevice(); } catch (err) { toast('연결하지 못했어요: ' + err.message); }
+  }
+  else if (act === 'del-device') {
+    const d = D().devices.find(x => x.id === btn.dataset.id);
+    if (!d || !confirm(`'${d.label}' 연결을 끊을까요?\n그 폰의 결제 알림은 더 이상 들어오지 않아요.`)) return;
+    try { await store.revokeIngestDevice(d.id); toast('연결을 끊었어요'); } catch (err) { toast('끊지 못했어요: ' + err.message); }
+  }
   else if (act === 'charge') openTx({ type: 'charge', paymentId: btn.dataset.pay });
   else if (act === 'add-prepaid') addPaymentMethod('prepaid');
   else if (act === 'add-pay') addPaymentMethod();

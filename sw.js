@@ -2,7 +2,7 @@
 
 const CACHE = 'gagyebu-v3';
 const FILES = [
-  './', 'index.html', 'style.css', 'app.js', 'store.js', 'cloud-store.js', 'digest.js', 'config.js',
+  './', 'index.html', 'style.css', 'app.js', 'store.js', 'cloud-store.js', 'digest.js', 'config.js', 'sw-register.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png',
 ];
 

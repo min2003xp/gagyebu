@@ -41,6 +41,8 @@ function defaults() {
     activity: [],
     // 결제수단: { id, name, kind('card'|'prepaid'), initialBalance }
     payment_methods: [],
+    // 결제 알림 확인 대기함 (이 기기 전용 모드에서는 화면 테스트용)
+    inbox: [],
   };
 }
 
@@ -139,6 +141,16 @@ export function createStore() {
     },
     async deletePaymentMethod(id) {
       data.payment_methods = data.payment_methods.filter(p => p.id !== id);
+      commit();
+    },
+
+    inboxReady: false,
+    async confirmInbox(id, t) {
+      data.inbox = data.inbox.filter(x => x.id !== id);
+      return this.addTx(t);
+    },
+    async dismissInbox(id) {
+      data.inbox = data.inbox.filter(x => x.id !== id);
       commit();
     },
 

@@ -57,7 +57,17 @@ const map = {
     out: a => ({ author: a.by, action: a.action, target: a.target, summary: a.text }),
     order: 'at',
   },
+  // 결제 알림 확인 대기함 (앱에서는 보기만 하고, 처리는 서버 함수로)
+  inbox: {
+    in: r => ({
+      id: r.id, kind: r.kind, amount: r.amount == null ? null : Number(r.amount), merchant: r.merchant, issuer: r.issuer,
+      date: r.date, who: r.who, raw: r.raw, maybeDup: r.maybe_dup, status: r.status, createdAt: Date.parse(r.created_at),
+    }),
+    order: 'created_at',
+  },
 };
+// 아직 DB에 005_inbox.sql 을 실행하지 않았어도 나머지 기능은 그대로 돌아가야 한다
+const OPTIONAL = new Set(['inbox']);
 // 일부 필드만 바꿀 때 (patch) 쓰는 이름 변환
 const PATCH_NAMES = {
   categoryId: 'category_id', recurringKey: 'recurring_key', startMonth: 'start_month', lastApplied: 'last_applied',
@@ -83,12 +93,13 @@ async function fetchAll(table) {
 }
 
 export function createCloudStore() {
-  let data = { settings: { names: { a: '나', b: '아내' } }, categories: [], transactions: [], budgets: {}, recurring: [], assets: [], activity: [], payment_methods: [] };
+  let data = { settings: { names: { a: '나', b: '아내' } }, categories: [], transactions: [], budgets: {}, recurring: [], assets: [], activity: [], payment_methods: [], inbox: [], devices: [] };
   let session = null;
   let member = null;     // { household_id, who }
   let household = null;  // { id, invite_code, names, budgets }
   let partnerJoined = false;
   let channel = null;
+  let inboxReady = false;
   const listeners = new Set();
   const emit = () => listeners.forEach(f => f());
 
@@ -99,7 +110,18 @@ export function createCloudStore() {
     const members = must(await sb.from('members').select('who'));
     partnerJoined = members.length >= 2;
   }
-  async function loadTable(t) { data[t] = await fetchAll(t); }
+  async function loadTable(t) {
+    if (!OPTIONAL.has(t)) { data[t] = await fetchAll(t); return; }
+    try {
+      data[t] = await fetchAll(t);
+      await loadDevices();
+      inboxReady = true;
+    } catch (e) { console.warn('자동 입력 준비 안 됨:', e.message); }
+  }
+  async function loadDevices() {
+    data.devices = must(await sb.rpc('list_ingest_devices'))
+      .map(d => ({ id: d.id, who: d.who, label: d.label, lastUsedAt: d.last_used_at ? Date.parse(d.last_used_at) : null }));
+  }
 
   // 다른 폰에서 바꾸면 그 표만 다시 읽는다 (짧은 시간에 여러 번 와도 한 번만)
   const timers = {};
@@ -118,6 +140,7 @@ export function createCloudStore() {
     const hid = member.household_id;
     channel = sb.channel(`household-${hid}`);
     for (const t of Object.keys(map)) {
+      if (OPTIONAL.has(t) && !inboxReady) continue;   // 없는 표를 구독하면 전체 동기화가 끊긴다
       channel.on('postgres_changes', { event: '*', schema: 'public', table: t, filter: `household_id=eq.${hid}` }, () => reloadSoon(t));
     }
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'households', filter: `id=eq.${hid}` }, () => reloadSoon('households'));
@@ -240,6 +263,34 @@ export function createCloudStore() {
     addPaymentMethod: p => insert('payment_methods', p),
     updatePaymentMethod: (id, patch) => update('payment_methods', id, patch),
     deletePaymentMethod: id => remove('payment_methods', id),
+
+    /* 결제 알림 자동 입력 */
+    get inboxReady() { return inboxReady; },
+    ingestUrl: `${SUPABASE_URL}/functions/v1/ingest`,
+    // 대기함에서 빼기 + 내역에 넣기를 서버에서 한 번에
+    async confirmInbox(id, t) {
+      const { recurring_key, ...tx } = map.transactions.out(t);
+      const rows = must(await sb.rpc('confirm_inbox', { p_id: id, p_tx: { ...tx, date: t.date } }));
+      data.transactions = [...data.transactions, ...rows.map(map.transactions.in)];
+      data.inbox = data.inbox.filter(x => x.id !== id);
+      emit();
+    },
+    async dismissInbox(id) {
+      must(await sb.rpc('dismiss_inbox', { p_id: id }));
+      data.inbox = data.inbox.filter(x => x.id !== id);
+      emit();
+    },
+    async createIngestDevice(label) {
+      const token = must(await sb.rpc('create_ingest_device', { p_label: label }));
+      await loadDevices();
+      emit();
+      return token;
+    },
+    async revokeIngestDevice(id) {
+      must(await sb.rpc('revoke_ingest_device', { p_id: id }));
+      await loadDevices();
+      emit();
+    },
 
     // 이 폰의 푸시 알림 주소 저장 / 삭제
     async savePushSubscription(sub) {

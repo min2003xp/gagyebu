@@ -324,3 +324,14 @@ input:not([type]), input[type="date"], input[type="email"], input[type="password
   transition: opacity .2s, transform .2s; max-width: calc(100vw - 32px);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 확인할 결제 */
+.inbox-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.inbox-item + .inbox-item { margin-top: 10px; }
+.inbox-item p { margin: 8px 0 0; font-size: 13px; }
+.inbox-item details { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.inbox-item pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.inbox-top { display: flex; align-items: center; gap: 12px; }
+.inbox-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.key-row { display: flex; align-items: center; gap: 8px; }
+.key-row code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; font-size: 13px; background: var(--surface-2); padding: 8px 10px; border-radius: 8px; }

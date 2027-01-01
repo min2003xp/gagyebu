@@ -6,3 +6,7 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# 안드로이드 앱: 서명 열쇠와 빌드 결과물은 올리지 않는다
+*.keystore
+android/out/

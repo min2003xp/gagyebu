@@ -256,11 +256,12 @@
         <button type="button" class="icon-btn" data-close aria-label="닫기">✕</button>
       </div>
       <p class="muted" style="margin:0">이 키는 <b>지금 한 번만</b> 보여요. 자동화 앱에 바로 붙여 넣어 주세요. 잃어버리면 연결을 끊고 새로 만들면 돼요.</p>
-      <div class="field"><span class="field-label">보낼 주소 (URL)</span>
+      <p class="tip" id="key-app-hint" style="margin:0" hidden>아래 키를 복사한 뒤 <b>뒤로 가기</b>를 눌러 '결제 알림 설정' 화면에 붙여 넣어 주세요.</p>
+      <div class="field key-manual"><span class="field-label">보낼 주소 (URL)</span>
         <div class="key-row"><code id="key-url"></code><button type="button" class="btn small" data-copy="key-url">복사</button></div></div>
-      <div class="field"><span class="field-label">헤더 이름</span>
+      <div class="field key-manual"><span class="field-label">헤더 이름</span>
         <div class="key-row"><code id="key-header">x-ingest-token</code><button type="button" class="btn small" data-copy="key-header">복사</button></div></div>
-      <div class="field"><span class="field-label">헤더 값 (연결 키)</span>
+      <div class="field"><span class="field-label">연결 키 (헤더 값)</span>
         <div class="key-row"><code id="key-token"></code><button type="button" class="btn small" data-copy="key-token">복사</button></div></div>
       <p class="muted" style="margin:0">🔒 이 키로는 대기함에 넣기만 할 수 있고, 가계부를 볼 수는 없어요. 그래도 남에게 보내지 마세요.</p>
     </div>

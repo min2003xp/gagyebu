@@ -335,3 +335,5 @@ input:not([type]), input[type="date"], input[type="email"], input[type="password
 .inbox-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .key-row { display: flex; align-items: center; gap: 8px; }
 .key-row code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; font-size: 13px; background: var(--surface-2); padding: 8px 10px; border-radius: 8px; }
+.app-link { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
+.key-manual[hidden] { display: none; }

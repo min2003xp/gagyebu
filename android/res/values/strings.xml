@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">우리집 가계부</string>
+  <string name="setup_name">결제 알림 설정</string>
+  <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://min2003xp.github.io\"}}]</string>
+  <color name="icon_bg">#2F7D6D</color>
+</resources>

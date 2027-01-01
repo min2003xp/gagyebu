@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.gagyebu.app"
+    android:versionCode="1" android:versionName="1.0">
+  <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
+  <!-- 권한은 인터넷뿐. 문자 읽기·저장소·연락처 권한은 요청하지 않는다 -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- 아래 앱이 깔려 있는지만 볼 수 있다 (전체 앱 목록은 못 본다) -->
+  <queries>
+    <package android:name="com.android.chrome" />
+    <package android:name="com.samsung.android.messaging" />
+    <package android:name="com.hyundaicard.appcard" />
+    <package android:name="com.shcard.smartpay" />
+    <package android:name="com.wooricard.smartapp" />
+    <package android:name="com.bccard.bcsmartapp" />
+    <package android:name="net.ib.android.smcard" />
+    <package android:name="com.komscochak.m2.client" />
+    <package android:name="com.komsco.kpay" />
+    <package android:name="viva.republica.toss" />
+  </queries>
+
+  <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight"
+      android:allowBackup="false" android:dataExtractionRules="@xml/no_backup"
+      android:usesCleartextTraffic="false">
+    <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
+
+    <!-- 아이콘을 누르면: 가계부 화면 -->
+    <activity android:name=".MainActivity" android:exported="true"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+    </activity>
+
+    <!-- 결제 알림 설정. 가계부 화면의 버튼(gagyebu://setup)으로도 열린다. 밖에서 값은 받지 않는다 -->
+    <activity android:name=".SetupActivity" android:exported="true" android:label="결제 알림 설정"
+        android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="gagyebu" android:host="setup" />
+      </intent-filter>
+    </activity>
+
+    <!-- 안드로이드 시스템만 연결할 수 있다 -->
+    <service android:name=".PayListener" android:exported="true" android:label="@string/app_name"
+        android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+      <meta-data android:name="android.service.notification.default_filter_types" android:value="alerting|silent|conversations" />
+    </service>
+    <service android:name=".RetryJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+  </application>
+</manifest>

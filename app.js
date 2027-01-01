@@ -243,6 +243,13 @@ async function inboxAction(act, id) {
 }
 
 /* ---------- 자동 입력 연결 (설정) ---------- */
+// 안드로이드 앱 안에서 열렸나 (앱이 ?app=android 를 붙여서 연다)
+const inApp = (() => {
+  try {
+    if (new URLSearchParams(location.search).get('app') === 'android') sessionStorage.setItem('gagyebu-app', '1');
+    return sessionStorage.getItem('gagyebu-app') === '1';
+  } catch { return false; }
+})();
 const kdlg = $('#key-dialog');
 kdlg.addEventListener('click', async e => {
   if (e.target === kdlg || e.target.closest('[data-close]')) return kdlg.close();
@@ -257,6 +264,9 @@ async function connectDevice() {
   const label = prompt('이 폰을 뭐라고 부를까요?', `${names()[me]} 폰`);
   if (!label || !label.trim()) return;
   const token = await store.createIngestDevice(label.trim().slice(0, 20));
+  // 우리 안드로이드 앱에는 키만 넣으면 된다 (주소와 헤더는 앱이 알고 있다)
+  $$('.key-manual').forEach(el => { el.hidden = inApp; });
+  $('#key-app-hint').hidden = !inApp;
   $('#key-url').textContent = store.ingestUrl;
   $('#key-token').textContent = token;
   kdlg.showModal();
@@ -269,7 +279,8 @@ function ingestBlock() {
         <span class="tx-main"><b>${esc(d.label || '이름 없는 폰')}</b><small>${esc(names()[d.who])} · ${d.lastUsedAt ? `마지막 수신 ${new Date(d.lastUsedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '아직 받은 알림 없음'}</small></span>
         <button class="btn small danger" data-act="del-device" data-id="${esc(d.id)}">끊기</button>
       </div>`).join('')}
-      <button class="btn primary block" data-act="add-device">+ 이 폰 연결하기</button>`;
+      <button class="btn primary block" data-act="add-device">+ 이 폰 연결하기</button>
+      ${inApp ? '<a class="btn block app-link" href="intent://setup#Intent;scheme=gagyebu;package=com.gagyebu.app;end">⚙️ 이 폰 결제 알림 설정</a>' : ''}`;
   return `<div class="card pad">
     <h3>📥 결제 자동 입력</h3>
     <p class="muted">폰의 자동화 앱이 결제 알림을 보내면 <b>확인할 결제</b>에 쌓여요. 확인을 눌러야 가계부에 들어가요. 폰을 잃어버리면 바로 끊어 주세요.</p>

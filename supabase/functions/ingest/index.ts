@@ -14,15 +14,22 @@ export type Parsed = {
   kind: 'expense' | 'charge' | 'cancel'; amount: number | null; merchant: string; issuer: string; date: string; raw: string;
 };
 
-// [가계부에서 쓸 이름, 알림에 나오는 모양] — 위에 있는 것부터 찾는다
+// [가계부에서 쓸 이름, 알림에 나오는 모양] — 글에서 가장 먼저 나온 것이 카드사다 (가게 이름은 뒤에 나온다)
 const ISSUERS: [string, RegExp][] = [
   ['성남', /성남사랑/], ['온누리', /온누리/], ['chak', /chak|지역(사랑)?상품권/i],
-  ['현대', /현대카드|\[현대\]/], ['신한', /신한/], ['삼성', /삼성(카드|\s*[\d*]{4}|페이)|\[삼성\]/],
+  ['현대', /현대카드|\[현대\]/], ['신한', /신한/], ['삼성', /삼성(카드|\s*[\d*]{4})|\[삼성\]/],
   ['국민', /KB|국민(카드|은행)/], ['롯데', /롯데카드|\[롯데\]/], ['하나', /하나(카드|은행)|\[하나\]/],
-  ['우리', /우리(카드|은행)|\[우리\]/], ['농협', /NH|농협/], ['비씨', /BC카드|비씨/], ['기업', /IBK|기업은행/],
-  ['카카오', /카카오(페이|뱅크)/], ['토스', /토스/], ['네이버', /네이버페이/],
+  ['우리', /우리(카드|은행)|\[우리\]/], ['농협', /NH(?!N)|농협/], ['비씨', /BC카드|비씨/], ['기업', /IBK|기업은행/],
+  ['카카오', /카카오(페이|뱅크)/], ['토스', /토스(?!페이먼츠)/], ['네이버', /네이버페이/],
 ];
 const VOUCHER = new Set(['성남', '온누리', 'chak']);
+
+function findIssuer(t: string) {
+  const hits = ISSUERS.map(([n, re]) => ({ n, at: t.search(re) })).filter(h => h.at >= 0).sort((a, b) => a.at - b.at);
+  // chak 앱은 여러 상품권을 담는다: 상품권 이름이 적혀 있으면 그걸 쓴다
+  if (hits[0]?.n === 'chak') return hits.find(h => h.n === '성남' || h.n === '온누리')?.n ?? 'chak';
+  return hits[0]?.n;
+}
 
 const SECRET = /인증\s*번호|인증\s*코드|비밀번호|보안\s*코드|OTP|본인\s*확인/i;
 const NOT_PAYMENT = /\(광고\)|\[광고\]|결제\s*예정|출금\s*예정|결제일|명세서|청구\s*금액|결제\s*대금|승인\s*거절|결제\s*실패|한도\s*초과/;
@@ -97,7 +104,13 @@ function findMerchant(t: string, issuer: string) {
 
   // 남은 줄 중에서 금액·날짜·카드 이름이 아닌 것
   const re = ISSUERS.find(([n]) => n === issuer)?.[1];
-  for (const line of t.split('\n')) {
+  const parts = t.split(/\n|\s*[·|]\s*/);
+  // '○○ 5,000원 결제' 모양
+  for (const line of parts) {
+    const c = clean(line.match(/^(.+?)\s+[\d,]+\s*원\s*(?:결제|승인|사용)/)?.[1] ?? '');
+    if (c.length > 1 && !/카드|은행|상품권|알림|안내|발신|금액/.test(c) && !PAYMENT.test(c) && !re?.test(c) && !NOISE.test(c.replace(/\s/g, ''))) return c;
+  }
+  for (const line of parts) {
     if (/[\d,]+\s*원|\d{1,2}[/:]\d{1,2}|카드|은행|상품권|알림|안내|발신/.test(line) || PAYMENT.test(line) || re?.test(line)) continue;
     const c = clean(line);
     if (c && !NOISE.test(c.replace(/\s/g, ''))) return c;
@@ -110,7 +123,7 @@ export function parse(text: string, now = new Date()): Parsed | null {
   const src = text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').trim();
   if (!src || SECRET.test(src) || NOT_PAYMENT.test(src) || !PAYMENT.test(src)) return null;
   if (!/\d\s*원|(USD|JPY|EUR|CNY|US\$)\s*[\d,.]+/.test(src)) return null;
-  const issuer = ISSUERS.find(([, re]) => re.test(src))?.[0];
+  const issuer = findIssuer(src);
   if (!issuer) return null;   // 카드사·상품권 이름이 없으면 그냥 대화일 수 있다
 
   const raw = mask(src).slice(0, 1000);
@@ -180,7 +193,7 @@ Deno.serve(async req => {
     const result = await res.json();
     if (result === 'unauthorized') return json({ error: 'unauthorized' }, 401);
     if (result === 'limited') return json({ error: 'too many' }, 429);
-    return json({ ok: true, result });   // saved | duplicate | ignored
+    return json({ ok: true, result });   // saved | duplicate | ignored | unregistered
   } catch {
     console.error('ingest error');       // 내용은 남기지 않는다
     return json({ error: 'server' }, 500);

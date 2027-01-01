@@ -73,7 +73,7 @@ public class SetupActivity extends Activity {
     box.setPadding(dp(22), dp(10), dp(22), dp(30));
 
     text("결제 알림 설정", 24, true);
-    text("아래에서 고른 앱의 결제 알림만 가계부로 보내요. 인증번호와 일반 대화는 보내지 않아요.", 14, false);
+    text("아래에서 고른 앱의 결제 알림만 보내고, 그중 가계부에 등록한 카드·상품권만 들어가요. 인증번호와 일반 대화는 보내지 않아요.", 14, false);
 
     text("1. 알림 접근 허용", 17, true);
     access = text("", 14, false);
@@ -129,7 +129,7 @@ public class SetupActivity extends Activity {
     if (!TOKEN.matcher(t).matches()) { toast("연결 키 모양이 아니에요. gb_ 로 시작하는 값을 그대로 붙여 넣어 주세요"); return; }
     toast("확인하는 중…");
     Relay.IO.execute(() -> {
-      int code = Relay.post(t, "연결 확인");    // 결제 글이 아니라서 서버는 키만 확인하고 아무것도 저장하지 않는다
+      int code = Relay.post(t, "연결 확인").code;    // 결제 글이 아니라서 서버는 키만 확인하고 아무것도 저장하지 않는다
       runOnUiThread(() -> {
         if (code != 200) { toast(code == 401 ? "서버가 모르는 키예요. 새로 만들어 주세요" : code == 0 ? "인터넷 연결을 확인해 주세요" : "서버 오류 (" + code + ")"); return; }
         try { vault.setToken(t); } catch (Exception e) { toast("폰에 저장하지 못했어요"); return; }

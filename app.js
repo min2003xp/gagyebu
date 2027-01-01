@@ -146,7 +146,9 @@ const isVoucher = i => ['성남', '온누리', 'chak'].includes(i.issuer);
 function guessPay(i) {
   const words = (ISSUER_WORDS[i.issuer] || [i.issuer]).map(w => w.toLowerCase());
   const same = pays().filter(p => (p.kind === 'prepaid') === isVoucher(i));
-  const hit = same.filter(p => words.some(w => p.name.toLowerCase().includes(w)));
+  // 상대방 이름이 붙은 결제수단은 이 사람 것이 아니다 (서버의 is_registered 와 같은 규칙)
+  const notMine = names()[i.who === 'a' ? 'b' : 'a'];
+  const hit = same.filter(p => words.some(w => p.name.toLowerCase().includes(w)) && !(notMine && p.name.includes(notMine)));
   if (hit.length < 2) return hit[0]?.id || null;
   // 비슷한 이름이 여럿이면 그 사람이 더 많이 쓴 것. 비기면 직접 고르게 둔다
   const used = hit.map(p => [p.id, D().transactions.filter(t => t.paymentId === p.id && t.who === i.who).length]).sort((a, b) => b[1] - a[1]);
@@ -283,7 +285,7 @@ function ingestBlock() {
       ${inApp ? '<a class="btn block app-link" href="intent://setup#Intent;scheme=gagyebu;package=com.gagyebu.app;end">⚙️ 이 폰 결제 알림 설정</a>' : ''}`;
   return `<div class="card pad">
     <h3>📥 결제 자동 입력</h3>
-    <p class="muted">폰의 자동화 앱이 결제 알림을 보내면 <b>확인할 결제</b>에 쌓여요. 확인을 눌러야 가계부에 들어가요. 폰을 잃어버리면 바로 끊어 주세요.</p>
+    <p class="muted">폰의 자동화 앱이 결제 알림을 보내면 <b>확인할 결제</b>에 쌓여요. 카드 탭에 등록한 카드·상품권만 받고 나머지는 저장하지 않아요. 확인을 눌러야 가계부에 들어가요. 폰을 잃어버리면 바로 끊어 주세요.</p>
     ${body}
   </div>`;
 }

@@ -61,8 +61,8 @@ final class Vault {
   void setToken(String t) throws Exception { put("token", t); }
   void clearToken() { synchronized (Vault.class) { p.edit().remove("token").remove("queue").commit(); } }
 
-  /** 받을 앱. 처음엔 토스만 꺼 둔다 (송금 등 결제가 아닌 알림이 많아서) */
-  boolean appOn(String pkg) { return p.getBoolean("on:" + pkg, !pkg.equals("viva.republica.toss")); }
+  /** 받을 앱. 직접 바꾸기 전에는 기본값을 따른다 */
+  boolean appOn(String pkg) { return p.getBoolean("on:" + pkg, Filter.DEFAULT_ON.contains(pkg)); }
   void setApp(String pkg, boolean on) { p.edit().putBoolean("on:" + pkg, on).apply(); }
 
   String status() { return p.getString("status", ""); }

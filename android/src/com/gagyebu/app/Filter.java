@@ -3,24 +3,29 @@ package com.gagyebu.app;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** 어떤 알림을 서버로 보낼지 폰 안에서 먼저 거른다. (안드로이드 기능을 안 써서 PC에서 테스트할 수 있다) */
 final class Filter {
   static final String SMS = "com.samsung.android.messaging";
+  private static final String TOSS = "viva.republica.toss", CHAK = "com.komscochak.m2.client", ONNURI = "com.komsco.kpay";
+
+  /** 처음부터 켜 두는 앱. 나머지는 설정 화면에서 직접 켠다 */
+  static final Set<String> DEFAULT_ON = Set.of(TOSS, CHAK, ONNURI);
 
   /** 앱 -> 서버가 알아보는 카드·상품권 이름. 여기 없는 앱의 알림은 절대 보내지 않는다. */
   static final Map<String, String> APPS = new LinkedHashMap<>();
   static {
+    APPS.put(TOSS, "토스");                                   // 토스뱅크 카드
+    APPS.put(CHAK, "지역상품권 chak");                        // 성남사랑상품권
+    APPS.put(ONNURI, "온누리상품권");                         // 디지털온누리
     APPS.put(SMS, "");                                        // 문자: 내용에 카드 이름이 들어 있다
     APPS.put("com.hyundaicard.appcard", "현대카드");
     APPS.put("com.shcard.smartpay", "신한카드");
     APPS.put("com.wooricard.smartapp", "우리카드");
     APPS.put("net.ib.android.smcard", "삼성카드");             // 모니모
     APPS.put("com.bccard.bcsmartapp", "BC카드");
-    APPS.put("com.komscochak.m2.client", "지역상품권 chak");   // 성남사랑상품권
-    APPS.put("com.komsco.kpay", "온누리상품권");               // 디지털온누리
-    APPS.put("viva.republica.toss", "토스");
   }
 
   private static final Pattern SECRET = Pattern.compile("인증\\s*번호|인증\\s*코드|비밀번호|보안\\s*코드|OTP|본인\\s*확인", Pattern.CASE_INSENSITIVE);
@@ -31,6 +36,10 @@ final class Filter {
   private static final Pattern WEB_SENT = Pattern.compile("\\[?(Web|국제)\\s*발신\\]?", Pattern.CASE_INSENSITIVE);
   private static final Pattern ISSUER = Pattern.compile("카드|삼성\\s*[\\d*]{4}|KB|NH|농협|IBK|상품권|chak|페이", Pattern.CASE_INSENSITIVE);
   private static final Pattern APPROVED = Pattern.compile("승인|취소|결제|사용");
+  // 토스는 송금·이자 알림과 다른 회사 카드 알림도 띄운다: 토스뱅크 카드 결제만 남긴다
+  private static final Pattern TOSS_PAY = Pattern.compile("결제|승인|취소|환불");
+  private static final Pattern TRANSFER = Pattern.compile("송금|입금|출금|이체|이자(?!카야)|적금|예금|대출|환전");
+  private static final Pattern OTHER_CARD = Pattern.compile("(현대|신한|삼성|국민|KB|롯데|하나|우리|농협|NH|비씨|BC|기업|IBK|카카오뱅크)\\s*(체크|신용)?\\s*카드");
   static final Pattern TIME = Pattern.compile("\\d{1,2}:\\d\\d");
   private static final Pattern DATE = Pattern.compile("(?<!\\d)\\d{1,2}\\s*[/월]\\s*\\d{1,2}(?!\\d)|20\\d\\d\\s*[-./년]|(?<![\\d.])\\d{1,2}[.-]\\d{1,2}\\s+\\d{1,2}:\\d\\d");
 
@@ -48,9 +57,15 @@ final class Filter {
       boolean card = APPROVED.matcher(body).find() && TIME.matcher(body).find();
       if (!WEB_SENT.matcher(body).find() && !card) return null;
     }
+    if (TOSS.equals(pkg)) {
+      if (!TOSS_PAY.matcher(body).find()) return null;
+      if (TRANSFER.matcher(body).find() && !body.contains("카드")) return null;
+      if (OTHER_CARD.matcher(body).find() && !body.contains("토스뱅크")) return null;
+    }
     // 글에 날짜가 없으면 받은 날짜를 붙인다 (인터넷이 끊겨 다음 날 보내도 날짜가 맞게)
     String date = DATE.matcher(body).find() ? "" : String.format("%04d/%02d/%02d 수신\n", posted.getYear(), posted.getMonthValue(), posted.getDayOfMonth());
-    String out = date + (issuer.isEmpty() || body.contains(issuer) ? "" : issuer + "\n") + body;
+    // 카드사 이름을 맨 앞에 둔다: 가게 이름에 다른 카드사 이름이 들어 있어도 헷갈리지 않게
+    String out = date + (issuer.isEmpty() || body.startsWith(issuer) ? "" : issuer + "\n") + body;
     return out.length() > 1500 ? out.substring(0, 1500) : out;
   }
 

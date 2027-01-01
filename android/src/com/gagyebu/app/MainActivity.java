@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
     session.attachInterface(null, CALLBACK);
     Vault v = new Vault(this);
     // 설정이 끝나기 전에는 설정 화면부터. 설정 화면의 '가계부 열기'로 왔으면 바로 연다
-    if (!getIntent().getBooleanExtra("open", false) && (v.token() == null || !SetupActivity.allowed(this))) {
+    if (!getIntent().getBooleanExtra("open", false) && (!v.connected() || !SetupActivity.allowed(this))) {
       startActivity(new Intent(this, SetupActivity.class));
       finish();
       return;
@@ -74,10 +74,9 @@ public class MainActivity extends Activity {
   private void open(boolean trusted) {
     if (opened || isFinishing()) return;
     opened = true;
-    // 아직 연결 전이면 일회용 번호를 같이 넘긴다. '#' 뒤는 인터넷으로 전송되지 않는다
-    Vault v = new Vault(this);
+    // 가계부에서 언제든 버튼 하나로 연결할 수 있게 일회용 번호를 같이 넘긴다. '#' 뒤는 인터넷으로 전송되지 않는다
     boolean connect = getIntent().getBooleanExtra("connect", false);
-    Uri home = connect || v.token() == null ? HOME.buildUpon().fragment((connect ? "connect=" : "pair=") + v.newPair()).build() : HOME;
+    Uri home = HOME.buildUpon().fragment((connect ? "connect=" : "pair=") + new Vault(this).newPair()).build();
     Intent i = new Intent(Intent.ACTION_VIEW, home).setPackage(CHROME);
     Bundle b = new Bundle();
     b.putBinder("android.support.customtabs.extra.SESSION", trusted ? session : null);

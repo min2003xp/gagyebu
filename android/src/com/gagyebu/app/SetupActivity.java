@@ -183,12 +183,27 @@ public class SetupActivity extends Activity {
     startActivity(new Intent(this, MainActivity.class).putExtra("open", true).putExtra("connect", toConnect));
   }
 
-  @Override protected void onResume() { super.onResume(); refresh(); Relay.flushSoon(this); }
+  @Override protected void onResume() { super.onResume(); refresh(); Relay.flushSoon(this); verify(); }
+
+  /** 가계부에서 연결을 지웠을 수 있으니 열 때마다 서버에 물어본다 */
+  private void verify() {
+    String t = vault.token();
+    if (t == null) return;
+    Relay.IO.execute(() -> {
+      int code = Relay.post(t, "연결 확인").code;
+      if (code != 200 && code != 401) return;      // 인터넷이 안 되는 것과 끊긴 것은 다르다
+      runOnUiThread(() -> {
+        if (!t.equals(vault.token())) return;      // 그 사이 새로 연결했다
+        vault.setRevoked(code == 401);
+        refresh();
+      });
+    });
+  }
 
   private void refresh() {
-    boolean a = allowed(this), c = vault.token() != null, done = a && c;
-    title.setText(done ? "✅ 준비 끝" : "결제 자동 입력");
-    lead.setText(done ? "카드나 상품권으로 결제하면 가계부에 '확인할 결제'가 떠요. 눌러서 확인만 하면 돼요." : "두 가지만 하면 결제가 가계부로 들어와요.");
+    boolean a = allowed(this), c = vault.connected(), cut = vault.revoked(), done = a && c;
+    title.setText(done ? "✅ 준비 끝" : cut ? "연결이 끊겼어요" : "결제 자동 입력");
+    lead.setText(done ? "카드나 상품권으로 결제하면 가계부에 '확인할 결제'가 떠요. 눌러서 확인만 하면 돼요." : cut ? "가계부에서 이 폰의 연결이 지워졌어요. 다시 연결하면 돼요." : "두 가지만 하면 결제가 가계부로 들어와요.");
     allow.show(a, true);
     connect.show(c, a);              // 1번을 먼저 하도록, 끝나기 전에는 2번을 흐리게
     allow.card.setVisibility(done ? View.GONE : View.VISIBLE);
@@ -198,8 +213,8 @@ public class SetupActivity extends Activity {
     forget.setVisibility(c ? View.VISIBLE : View.GONE);
     int w = vault.waiting();
     String s = vault.status();
-    status.setVisibility(c ? View.VISIBLE : View.GONE);
-    status.setText((s.isEmpty() ? "아직 들어온 결제가 없어요." : "최근: " + s) + (w > 0 ? "\n보내기 대기 " + w + "건" : ""));
+    status.setVisibility(c || w > 0 ? View.VISIBLE : View.GONE);
+    status.setText(!c ? "못 보낸 결제 " + w + "건은 다시 연결하면 들어가요." : (s.isEmpty() ? "아직 들어온 결제가 없어요." : "최근: " + s) + (w > 0 ? "\n보내기 대기 " + w + "건" : ""));
   }
 
   // 연결 키 --------------------------------------------------------------

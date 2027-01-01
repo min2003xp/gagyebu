@@ -60,7 +60,7 @@ final class Relay {
         Reply r = post(token, t);
         int code = r.code;
         String now = new SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(new Date());
-        if (code == 401) { v.setStatus(now + " 연결 키가 안 맞아요. 새 키를 넣어 주세요"); return true; }
+        if (code == 401) { v.setRevoked(true); return true; }   // 가계부에서 연결을 지웠다
         if (code == 0 || code == 429 || code >= 500) { v.setStatus(now + " 못 보냄. 자동으로 다시 시도해요"); return false; }
         v.drop(t);
         v.setStatus(now + (r.unregistered ? " 가계부에 등록 안 된 결제라 넣지 않았어요" : code == 200 ? " 결제 알림을 보냈어요" : " 서버가 받지 않았어요 (" + code + ")"));

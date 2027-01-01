@@ -286,6 +286,7 @@ export function createCloudStore() {
       emit();
       return token;
     },
+    async refreshDevices() { await loadDevices(); },
     async revokeIngestDevice(id) {
       must(await sb.rpc('revoke_ingest_device', { p_id: id }));
       await loadDevices();

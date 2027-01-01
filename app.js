@@ -255,12 +255,13 @@ const inApp = (() => {
 // 앱이 넘겨준 일회용 번호. 키를 앱에 돌려줄 때 같이 보내야 앱이 받아 준다
 //  #connect=번호 : 앱의 '가계부와 연결하기'로 왔다 -> 바로 연결 시작
 //  #pair=번호    : 그냥 열었다 -> 나중에 '이 폰 연결하기'를 누르면 쓴다
-let pair = null, wantConnect = false;
+let pair = null, wantConnect = false, seenPair = '', connecting = false;
 function readPair() {
   const m = location.hash.match(/^#(connect|pair)=([0-9a-f]{32})$/);
   if (!m) return;
   history.replaceState(null, '', location.pathname + location.search);   // 주소에 남기지 않는다
-  pair = m[2];
+  if (m[2] === seenPair) return;   // 같은 주소가 두 번 열려도 연결은 한 번만
+  pair = seenPair = m[2];
   wantConnect = m[1] === 'connect';
 }
 readPair();
@@ -295,8 +296,16 @@ kdlg.addEventListener('click', async e => {
 kdlg.addEventListener('close', () => { $('#key-token').textContent = ''; $('#key-connect').removeAttribute('href'); });   // 화면에 키를 남기지 않는다
 
 async function connectDevice() {
+  if (connecting || kdlg.open) return;
+  connecting = true;
+  try { await makeKey(); } finally { connecting = false; }
+}
+async function makeKey() {
   const label = prompt('이 폰을 뭐라고 부를까요?', `${names()[me]} 폰`);
   if (!label || !label.trim()) return;
+  // 만들어 놓고 한 번도 안 쓴 내 키는 정리한다 (키는 한 번만 보여서 다시 쓸 수 없다)
+  await store.refreshDevices();
+  for (const d of (D().devices || []).filter(x => x.who === me && !x.lastUsedAt)) await store.revokeIngestDevice(d.id);
   const token = await store.createIngestDevice(label.trim().slice(0, 20));
   // 우리 안드로이드 앱에서 열었으면 버튼 하나로 키를 앱에 바로 넘긴다
   const direct = inApp && !!pair;
@@ -315,10 +324,10 @@ function ingestBlock() {
   if (store.mode !== 'cloud') return '';
   const body = !store.inboxReady ? '<div class="tip">아직 서버 준비가 안 됐어요. (005_inbox.sql 실행 필요)</div>'
     : `${(D().devices || []).map(d => `<div class="rec-row">
-        <span class="tx-main"><b>${esc(d.label || '이름 없는 폰')}</b><small>${esc(names()[d.who])} · ${d.lastUsedAt ? `마지막 수신 ${new Date(d.lastUsedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '아직 받은 알림 없음'}</small></span>
+        <span class="tx-main"><b>${esc(d.label || '이름 없는 폰')}</b><small>${esc(names()[d.who])} · ${d.lastUsedAt ? `마지막 연결 ${new Date(d.lastUsedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '아직 연결 안 됨'}</small></span>
         <button class="btn small danger" data-act="del-device" data-id="${esc(d.id)}">끊기</button>
       </div>`).join('')}
-      <button class="btn ${(D().devices || []).some(d => d.who === me) ? '' : 'primary'} block" data-act="add-device">+ 이 폰 연결하기</button>
+      <button class="btn ${(D().devices || []).some(d => d.who === me && d.lastUsedAt) ? '' : 'primary'} block" data-act="add-device">+ 이 폰 연결하기</button>
       ${inApp ? '<a class="btn block app-link" href="intent://setup#Intent;scheme=gagyebu;package=com.gagyebu.app;end">⚙️ 이 폰 결제 알림 설정</a>' : ''}`;
   return `<p class="muted">결제하면 <b>확인할 결제</b>가 떠요. 눌러서 확인하면 가계부에 들어가요. <b>카드·상품권</b>에 등록한 것만 받아요.</p>${body}`;
 }
@@ -923,7 +932,7 @@ function renderSettings() {
         ${cloud ? pushBlock() : '<p class="muted">두 폰을 연결한 뒤에 켤 수 있어요.</p>'}
         ${d ? `<div class="preview"><b>곧 보낼 알림</b>${esc(d.title)}\n${esc(d.body)}</div>` : ''}
         <button class="btn block" data-act="open-news">최근 변경 기록</button>`)}
-      ${cloud ? fold('ingest', '📥', '결제 자동 입력', devices.length ? '연결됨' : '연결 안 됨', ingestBlock()) : ''}
+      ${cloud ? fold('ingest', '📥', '결제 자동 입력', devices.some(x => x.who === me && x.lastUsedAt) ? '연결됨' : '연결 안 됨', ingestBlock()) : ''}
     </div>
 
     <div class="card folds">

@@ -58,8 +58,12 @@ final class Vault {
   }
 
   String token() { return get("token"); }
-  void setToken(String t) throws Exception { put("token", t); }
-  void clearToken() { synchronized (Vault.class) { p.edit().remove("token").remove("queue").commit(); } }
+  void setToken(String t) throws Exception { put("token", t); setRevoked(false); }
+  /** 가계부에서 이 폰의 연결을 지웠나. 못 보낸 결제는 남겨 뒀다가 다시 연결하면 보낸다 */
+  void setRevoked(boolean on) { p.edit().putBoolean("revoked", on).commit(); }
+  boolean revoked() { return p.getBoolean("revoked", false); }
+  boolean connected() { return token() != null && !revoked(); }
+  void clearToken() { synchronized (Vault.class) { p.edit().remove("token").remove("queue").remove("revoked").commit(); } }
 
   /** 가계부에서 키를 넘겨받을 때 쓸 일회용 번호를 새로 만든다 */
   String newPair() {

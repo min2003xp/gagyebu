@@ -74,14 +74,18 @@ public class MainActivity extends Activity {
   private void open(boolean trusted) {
     if (opened || isFinishing()) return;
     opened = true;
-    Intent i = new Intent(Intent.ACTION_VIEW, HOME).setPackage(CHROME);
+    // 아직 연결 전이면 일회용 번호를 같이 넘긴다. '#' 뒤는 인터넷으로 전송되지 않는다
+    Vault v = new Vault(this);
+    boolean connect = getIntent().getBooleanExtra("connect", false);
+    Uri home = connect || v.token() == null ? HOME.buildUpon().fragment((connect ? "connect=" : "pair=") + v.newPair()).build() : HOME;
+    Intent i = new Intent(Intent.ACTION_VIEW, home).setPackage(CHROME);
     Bundle b = new Bundle();
     b.putBinder("android.support.customtabs.extra.SESSION", trusted ? session : null);
     i.putExtras(b);
     i.putExtra("android.support.customtabs.extra.LAUNCH_AS_TRUSTED_WEB_ACTIVITY", trusted);
     i.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF2F7D6D);
     try { startActivity(i); }
-    catch (ActivityNotFoundException e) { startActivity(new Intent(Intent.ACTION_VIEW, HOME)); }
+    catch (ActivityNotFoundException e) { startActivity(new Intent(Intent.ACTION_VIEW, home)); }
   }
 
   @Override protected void onStop() { super.onStop(); left = true; }

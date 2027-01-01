@@ -61,6 +61,24 @@ final class Vault {
   void setToken(String t) throws Exception { put("token", t); }
   void clearToken() { synchronized (Vault.class) { p.edit().remove("token").remove("queue").commit(); } }
 
+  /** 가계부에서 키를 넘겨받을 때 쓸 일회용 번호를 새로 만든다 */
+  String newPair() {
+    byte[] b = new byte[16];
+    new java.security.SecureRandom().nextBytes(b);
+    StringBuilder s = new StringBuilder();
+    for (byte x : b) s.append(String.format("%02x", x));
+    p.edit().putString("pair", s.toString()).putLong("pairAt", System.currentTimeMillis()).commit();
+    return s.toString();
+  }
+  /** 번호가 맞으면 true. 한 번 쓰면 버린다 */
+  boolean usePair(String given) {
+    synchronized (Vault.class) {
+      if (!PairKey.accepts(p.getString("pair", null), p.getLong("pairAt", 0), given, System.currentTimeMillis())) return false;
+      p.edit().remove("pair").remove("pairAt").commit();
+      return true;
+    }
+  }
+
   /** 받을 앱. 직접 바꾸기 전에는 기본값을 따른다 */
   boolean appOn(String pkg) { return p.getBoolean("on:" + pkg, Filter.DEFAULT_ON.contains(pkg)); }
   void setApp(String pkg, boolean on) { p.edit().putBoolean("on:" + pkg, on).apply(); }

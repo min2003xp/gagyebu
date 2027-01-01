@@ -252,9 +252,36 @@ const inApp = (() => {
     return sessionStorage.getItem('gagyebu-app') === '1';
   } catch { return false; }
 })();
+// 앱이 넘겨준 일회용 번호. 키를 앱에 돌려줄 때 같이 보내야 앱이 받아 준다
+//  #connect=번호 : 앱의 '가계부와 연결하기'로 왔다 -> 바로 연결 시작
+//  #pair=번호    : 그냥 열었다 -> 나중에 '이 폰 연결하기'를 누르면 쓴다
+let pair = null, wantConnect = false;
+function readPair() {
+  const m = location.hash.match(/^#(connect|pair)=([0-9a-f]{32})$/);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);   // 주소에 남기지 않는다
+  pair = m[2];
+  wantConnect = m[1] === 'connect';
+}
+readPair();
+window.addEventListener('hashchange', () => { readPair(); startConnect(); });
+
+function startConnect() {
+  if (!wantConnect || store.status !== 'ready' || !store.inboxReady) return;
+  wantConnect = false;
+  view = 'settings';
+  openFolds.add('ingest');
+  render();
+  setTimeout(async () => {
+    $('[data-act="add-device"]')?.scrollIntoView({ block: 'center' });
+    try { await connectDevice(); } catch (err) { toast('연결하지 못했어요: ' + err.message); }
+  }, 300);
+}
+
 const kdlg = $('#key-dialog');
 kdlg.addEventListener('click', async e => {
   if (e.target === kdlg || e.target.closest('[data-close]')) return kdlg.close();
+  if (e.target.closest('#key-connect')) { pair = null; setTimeout(() => kdlg.close(), 500); return; }   // 번호는 한 번만 쓴다
   const c = e.target.closest('[data-copy]');
   if (!c) return;
   // 결과는 버튼에 바로 보여 준다 (toast 는 열려 있는 창 뒤에 가려진다)
@@ -265,13 +292,18 @@ kdlg.addEventListener('click', async e => {
   c.textContent = ok ? '✓ 복사됨' : '길게 눌러 복사';
   setTimeout(() => { c.textContent = '복사'; }, 4000);
 });
-kdlg.addEventListener('close', () => { $('#key-token').textContent = ''; });   // 화면에 키를 남기지 않는다
+kdlg.addEventListener('close', () => { $('#key-token').textContent = ''; $('#key-connect').removeAttribute('href'); });   // 화면에 키를 남기지 않는다
 
 async function connectDevice() {
   const label = prompt('이 폰을 뭐라고 부를까요?', `${names()[me]} 폰`);
   if (!label || !label.trim()) return;
   const token = await store.createIngestDevice(label.trim().slice(0, 20));
-  // 우리 안드로이드 앱에는 키만 넣으면 된다 (주소와 헤더는 앱이 알고 있다)
+  // 우리 안드로이드 앱에서 열었으면 버튼 하나로 키를 앱에 바로 넘긴다
+  const direct = inApp && !!pair;
+  $('#key-direct').hidden = !direct;
+  $('#key-copy').hidden = direct;
+  if (direct) $('#key-connect').href = `intent://setup#Intent;scheme=gagyebu;package=com.gagyebu.app;S.key=${token};S.pair=${pair};end`;
+  // 앱에는 키만 있으면 된다 (주소와 헤더는 앱이 알고 있다)
   $$('.key-manual').forEach(el => { el.hidden = inApp; });
   $('#key-app-hint').hidden = !inApp;
   $('#key-url').textContent = store.ingestUrl;
@@ -286,13 +318,9 @@ function ingestBlock() {
         <span class="tx-main"><b>${esc(d.label || '이름 없는 폰')}</b><small>${esc(names()[d.who])} · ${d.lastUsedAt ? `마지막 수신 ${new Date(d.lastUsedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '아직 받은 알림 없음'}</small></span>
         <button class="btn small danger" data-act="del-device" data-id="${esc(d.id)}">끊기</button>
       </div>`).join('')}
-      <button class="btn primary block" data-act="add-device">+ 이 폰 연결하기</button>
+      <button class="btn ${(D().devices || []).some(d => d.who === me) ? '' : 'primary'} block" data-act="add-device">+ 이 폰 연결하기</button>
       ${inApp ? '<a class="btn block app-link" href="intent://setup#Intent;scheme=gagyebu;package=com.gagyebu.app;end">⚙️ 이 폰 결제 알림 설정</a>' : ''}`;
-  return `<div class="card pad">
-    <h3>📥 결제 자동 입력</h3>
-    <p class="muted">폰의 자동화 앱이 결제 알림을 보내면 <b>확인할 결제</b>에 쌓여요. 카드 탭에 등록한 카드·상품권만 받고 나머지는 저장하지 않아요. 확인을 눌러야 가계부에 들어가요. 폰을 잃어버리면 바로 끊어 주세요.</p>
-    ${body}
-  </div>`;
+  return `<p class="muted">결제하면 <b>확인할 결제</b>가 떠요. 눌러서 확인하면 가계부에 들어가요. <b>카드·상품권</b>에 등록한 것만 받아요.</p>${body}`;
 }
 
 /* ---------- 고정 지출·수입 자동 추가 ---------- */
@@ -865,6 +893,15 @@ async function doAuth(kind) {
   }
 }
 
+// 설정 한 줄: 제목과 지금 상태만 보이고, 누르면 펼쳐진다
+const openFolds = new Set();
+const fold = (id, icon, title, state, body) => `<details class="fold" data-fold="${id}" ${openFolds.has(id) ? 'open' : ''}>
+  <summary><span>${icon}</span><b>${title}</b><small>${state}</small></summary><div class="fold-body">${body}</div></details>`;
+document.addEventListener('toggle', e => {   // 화면을 다시 그려도 펼친 채로 둔다
+  const id = e.target.dataset?.fold;
+  if (id) openFolds[e.target.open ? 'add' : 'delete'](id);
+}, true);
+
 function renderSettings() {
   const n = names();
   const rec = D().recurring;
@@ -872,82 +909,61 @@ function renderSettings() {
     `<span class="chip" data-act="edit-cat" data-id="${esc(c.id)}" role="button">${esc(c.emoji)} ${esc(c.name)}<button class="x" data-act="del-cat" data-id="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">×</button></span>`
   ).join('') + `<button class="chip add" data-act="add-cat" data-type="${type}">+ 추가</button>`;
 
+  const cloud = store.mode === 'cloud';
+  const mine = D().activity.filter(i => i.by === me && !i.notifiedAt);
+  const d = mine.length ? buildDigest(mine, n[me]) : null;
+  const devices = (D().devices || []).filter(x => x.who === me);
+
   $('#view-settings').innerHTML = `
     <h2 class="view-title">설정</h2>
 
-    ${store.mode === 'cloud' ? `<div class="card pad">
-      <h3>👫 함께 쓰기</h3>
-      ${store.partnerJoined
-        ? `<p class="muted">${esc(n.a)}, ${esc(n.b)} 두 사람이 함께 쓰고 있어요.</p>`
-        : `<p class="muted">상대방이 이 앱에서 회원가입한 뒤 아래 초대 코드를 넣으면 연결돼요.</p>
-           <div class="invite">${esc(store.inviteCode)}</div>`}
-      <p class="muted">로그인: ${esc(store.email)} (${esc(n[me])})</p>
-      <button class="btn block" data-act="sign-out">로그아웃</button>
-    </div>` : `<div class="card pad">
-      <h3>이 폰은 누구 폰인가요?</h3>
-      <p class="muted">내역을 추가할 때 이 사람이 기본으로 선택돼요.</p>
-      <div class="seg">${WHO.map(w => `<button data-act="set-me" data-who="${w}" class="${me === w ? 'active' : ''}">${esc(n[w])}</button>`).join('')}</div>
-    </div>`}
-
-    <div class="card pad">
-      <h3>🔔 변경 알림</h3>
-      <p class="muted">내가 내역을 추가·수정·삭제하면 바로 알리지 않고 모아 두었다가,
-        <b>마지막으로 바꾼 뒤 ${QUIET_MINUTES}분 동안 더 바뀐 게 없으면</b> ${esc(n[other()])}에게 요약 알림을 한 번만 보내요.</p>
-      ${(() => {
-        const mine = D().activity.filter(i => i.by === me && !i.notifiedAt);
-        if (!mine.length) return `<div class="preview muted" style="margin:0">아직 보낼 변경 내용이 없어요.</div>`;
-        const d = buildDigest(mine, n[me]);
-        return `<div class="preview"><b>${esc(n[other()])}에게 갈 알림 미리보기</b>${esc(d.title)}\n${esc(d.body)}</div>`;
-      })()}
-      ${store.mode === 'cloud' ? pushBlock() : '<p class="muted" style="margin-bottom:0">⚠️ 실제 폰 알림은 두 폰 공유를 연결한 뒤에 켤 수 있어요.</p>'}
-      <button class="btn block" data-act="open-news">최근 변경 기록 보기</button>
+    <div class="card folds">
+      ${fold('push', '🔔', '변경 알림', !cloud ? '' : pushState === 'on' ? '켜짐' : '꺼짐', `
+        <p class="muted">${esc(n[other()])}님이 가계부를 바꾸면 이 폰에 알려줘요. 내가 바꾼 건 ${QUIET_MINUTES}분쯤 모아서 한 번에 보내요.</p>
+        ${cloud ? pushBlock() : '<p class="muted">두 폰을 연결한 뒤에 켤 수 있어요.</p>'}
+        ${d ? `<div class="preview"><b>곧 보낼 알림</b>${esc(d.title)}\n${esc(d.body)}</div>` : ''}
+        <button class="btn block" data-act="open-news">최근 변경 기록</button>`)}
+      ${cloud ? fold('ingest', '📥', '결제 자동 입력', devices.length ? '연결됨' : '연결 안 됨', ingestBlock()) : ''}
     </div>
 
-    ${ingestBlock()}
-
-    <div class="card pad">
-      <h3>이름</h3>
-      <div class="name-row">
-        <input id="name-a" value="${esc(n.a)}" maxlength="10" aria-label="첫 번째 사람 이름">
-        <input id="name-b" value="${esc(n.b)}" maxlength="10" aria-label="두 번째 사람 이름">
-        <button class="btn" data-act="save-names">저장</button>
-      </div>
+    <div class="card folds">
+      ${fold('pay', '💳', '카드·상품권', `${pays().length}개`, `
+        <p class="muted">눌러서 이름을 바꿀 수 있어요. 🎫는 충전해서 쓰는 상품권이에요.</p>
+        <div class="chips">${pays().map(p =>
+          `<span class="chip" data-act="rename-pay" data-id="${esc(p.id)}" role="button">${p.kind === 'prepaid' ? '🎫' : '💳'} ${esc(p.name)}<button class="x" data-act="del-pay" data-id="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">×</button></span>`
+        ).join('')}<button class="chip add" data-act="add-pay">+ 추가</button></div>`)}
+      ${fold('cat', '🏷️', '카테고리', `${cats('expense').length + cats('income').length}개`, `
+        <h4>지출</h4><div class="chips">${chips('expense')}</div>
+        <h4>수입</h4><div class="chips">${chips('income')}</div>`)}
+      ${fold('rec', '🔁', '매달 고정 지출·수입', rec.length ? `${rec.length}개` : '없음', `
+        <p class="muted">월세나 월급처럼 매달 같은 날 생기는 돈을 자동으로 넣어줘요.</p>
+        ${rec.map(r => {
+          const c = catById(r.categoryId);
+          return `<div class="rec-row">
+            <span class="dot" style="--c:${catColor(c.id)}">${esc(c.emoji)}</span>
+            <span class="tx-main"><b>${esc(r.memo || c.name)}</b><small>매달 ${r.day}일 · ${esc(n[r.who])}</small></span>
+            <span class="tx-amt ${r.type}">${r.type === 'expense' ? '-' : '+'}${fmt(r.amount)}</span>
+            <button class="icon-btn" data-act="del-recurring" data-id="${esc(r.id)}" aria-label="삭제">✕</button>
+          </div>`;
+        }).join('')}
+        <button class="btn block" data-act="add-recurring">+ 추가</button>`)}
     </div>
 
-    <div class="card pad">
-      <div class="card-head"><h3>매달 고정 지출·수입</h3><button class="btn small" data-act="add-recurring">+ 추가</button></div>
-      <p class="muted">월세, 통신비, 월급처럼 매달 같은 날 생기는 돈을 등록하면 그날 자동으로 내역에 들어가요.</p>
-      ${rec.length ? `<div class="card" style="box-shadow:none;border:1px solid var(--line);margin:0">${rec.map(r => {
-        const c = catById(r.categoryId);
-        return `<div class="rec-row">
-          <span class="dot" style="--c:${catColor(c.id)}">${esc(c.emoji)}</span>
-          <span class="tx-main"><b>${esc(r.memo || c.name)}</b><small>매달 ${r.day}일 · ${esc(n[r.who])}</small></span>
-          <span class="tx-amt ${r.type}">${r.type === 'expense' ? '-' : '+'}${fmt(r.amount)}</span>
-          <button class="icon-btn" data-act="del-recurring" data-id="${esc(r.id)}" aria-label="삭제">✕</button>
-        </div>`;
-      }).join('')}</div>` : ''}
-    </div>
-
-    <div class="card pad">
-      <h3>결제수단</h3>
-      <p class="muted">🎫 표시는 충전해서 쓰는 상품권·선불카드예요. 잔액은 자산 탭에서 볼 수 있어요.</p>
-      <div class="chips">${pays().map(p =>
-        `<span class="chip" data-act="rename-pay" data-id="${esc(p.id)}" role="button">${p.kind === 'prepaid' ? '🎫' : '💳'} ${esc(p.name)}<button class="x" data-act="del-pay" data-id="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">×</button></span>`
-      ).join('')}<button class="chip add" data-act="add-pay">+ 추가</button></div>
-    </div>
-
-    <div class="card pad">
-      <h3>카테고리</h3>
-      <h4>지출</h4><div class="chips">${chips('expense')}</div>
-      <h4>수입</h4><div class="chips">${chips('income')}</div>
-    </div>
-
-    <div class="card pad">
-      <h3>데이터</h3>
-      <p class="muted">${store.mode === 'local'
-        ? '지금은 이 기기에만 저장돼요. 다음 단계에서 두 폰이 같은 데이터를 보도록 연결할 거예요.'
-        : '두 폰이 같은 데이터를 함께 보고 있어요.'}</p>
-      <button class="btn" data-act="export-csv">엑셀용 파일(CSV)로 내보내기</button>
+    <div class="card folds">
+      ${fold('us', '👫', '우리 이름', `${esc(n.a)} · ${esc(n.b)}`, `
+        <div class="name-row">
+          <input id="name-a" value="${esc(n.a)}" maxlength="10" aria-label="첫 번째 사람 이름">
+          <input id="name-b" value="${esc(n.b)}" maxlength="10" aria-label="두 번째 사람 이름">
+          <button class="btn" data-act="save-names">저장</button>
+        </div>
+        ${cloud ? (store.partnerJoined ? '' : `<p class="muted">상대방이 회원가입한 뒤 이 초대 코드를 넣으면 함께 쓸 수 있어요.</p>
+          <div class="invite">${esc(store.inviteCode)}</div>`)
+          : `<p class="muted">이 폰은 누구 폰인가요?</p>
+          <div class="seg">${WHO.map(w => `<button data-act="set-me" data-who="${w}" class="${me === w ? 'active' : ''}">${esc(n[w])}</button>`).join('')}</div>`}`)}
+      ${fold('data', '⚙️', cloud ? '계정·내보내기' : '내보내기', '', `
+        ${cloud ? `<p class="muted">로그인: ${esc(store.email)}</p>` : '<p class="muted">지금은 이 기기에만 저장돼요.</p>'}
+        <button class="btn block" data-act="export-csv">엑셀 파일로 내보내기</button>
+        ${cloud ? '<button class="btn block" data-act="sign-out">로그아웃</button>' : ''}`)}
     </div>`;
 }
 
@@ -1493,7 +1509,7 @@ document.addEventListener('click', async e => {
   }
   else if (act === 'push-on') pushOn();
   else if (act === 'push-off') pushOff();
-  else if (act === 'go-settings') { view = 'settings'; render(); window.scrollTo(0, 0); }
+  else if (act === 'go-settings') { view = 'settings'; openFolds.add('us'); render(); window.scrollTo(0, 0); }
   else if (act === 'sign-out') { if (confirm('로그아웃할까요?')) await store.signOut(); }
   else if (act === 'create-household') {
     btn.disabled = true;
@@ -1547,7 +1563,7 @@ const checkRecurring = () => {
   applyRecurring().catch(err => console.error(err));
   if (store.mode === 'cloud') refreshPushState().catch(console.error);
 };
-store.subscribe(() => { render(); checkRecurring(); });
+store.subscribe(() => { render(); checkRecurring(); startConnect(); });
 document.addEventListener('click', e => {
   if (e.target.closest('[data-auth="signup"]')) doAuth('signup');
 });
@@ -1560,4 +1576,5 @@ document.addEventListener('click', e => {
   }
   render();
   checkRecurring();
+  startConnect();
 })();

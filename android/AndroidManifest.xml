@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.gagyebu.app"
-    android:versionCode="3" android:versionName="1.2">
+    android:versionCode="4" android:versionName="1.3">
   <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
   <!-- 권한은 인터넷뿐. 문자 읽기·저장소·연락처 권한은 요청하지 않는다 -->
   <uses-permission android:name="android.permission.INTERNET" />
@@ -35,7 +35,7 @@
       <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
     </activity>
 
-    <!-- 결제 알림 설정. 가계부 화면의 버튼(gagyebu://setup)으로도 열린다. 밖에서 값은 받지 않는다 -->
+    <!-- 결제 알림 설정. 가계부 화면의 버튼(gagyebu://setup)으로도 열린다. 키는 이 앱이 만든 일회용 번호가 맞을 때만 받는다 -->
     <activity android:name=".SetupActivity" android:exported="true" android:label="결제 알림 설정"
         android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
       <intent-filter>

@@ -29,5 +29,14 @@ final class PairKey {
     return "연결 키가 잘렸거나 다른 글자가 섞였어요 (" + (t.length() - at) + "자, 원래 " + LENGTH + "자). 다시 복사해 주세요.";
   }
 
+  /**
+   * 가계부에서 넘어온 키를 받아도 되나: 이 앱이 방금 만든 일회용 번호와 같아야 한다.
+   * (이걸 안 보면 아무 사이트나 남의 키를 넣어서 결제 알림을 빼 갈 수 있다)
+   */
+  static boolean accepts(String made, long madeAt, String given, long now) {
+    if (made == null || made.length() != 32 || given == null || now < madeAt || now - madeAt > 30 * 60_000L) return false;
+    return java.security.MessageDigest.isEqual(made.getBytes(java.nio.charset.StandardCharsets.UTF_8), given.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
   private PairKey() {}
 }

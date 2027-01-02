@@ -20,12 +20,14 @@ public class PayListener extends NotificationListenerService {
     if (!Filter.APPS.containsKey(pkg)) return;          // 다른 앱은 내용을 꺼내 보지도 않는다
     Notification n = sbn.getNotification();
     if ((n.flags & (Notification.FLAG_GROUP_SUMMARY | Notification.FLAG_ONGOING_EVENT)) != 0) return;
+    String title = str(n.extras.getCharSequence(Notification.EXTRA_TITLE));
+    if (!Filter.wants(pkg, title, n.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION))) return;   // 카톡 대화는 여기서 끝
     Vault v = new Vault(this);
     if (!v.appOn(pkg)) return;
 
     LocalDate posted = Instant.ofEpochMilli(sbn.getPostTime()).atZone(ZoneId.of("Asia/Seoul")).toLocalDate();
     String text = text(n.extras);
-    String out = Filter.payload(pkg, str(n.extras.getCharSequence(Notification.EXTRA_TITLE)), text, posted);
+    String out = Filter.payload(pkg, title, text, posted);
     if (out == null || v.token() == null || v.seenBefore(pkg, text, n.when)) return;
     try { v.add(out); } catch (Exception e) { v.setStatus("저장하지 못했어요"); return; }
     Relay.flushSoon(this);

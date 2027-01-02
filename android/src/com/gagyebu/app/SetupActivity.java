@@ -146,6 +146,7 @@ public class SetupActivity extends Activity {
     more.setOrientation(LinearLayout.VERTICAL);
     add(page, more, 0);
     text(more, "결제 알림을 받을 앱", 15, cText, true, 18);
+    text(more, "폰 설정에서 그 앱의 알림이 꺼져 있으면 들어오지 않아요.", 14, cMuted, false, 4);
     for (Map.Entry<String, String> a : Filter.APPS.entrySet()) {
       String name;
       try {
@@ -153,7 +154,7 @@ public class SetupActivity extends Activity {
         name = pm.getApplicationLabel(pm.getApplicationInfo(a.getKey(), 0)).toString();
       } catch (PackageManager.NameNotFoundException e) { continue; }
       CheckBox c = new CheckBox(this);
-      c.setText(a.getValue().isEmpty() ? name + " (카드 문자)" : name);
+      c.setText(name + Filter.note(a.getKey()));
       c.setTextColor(cText);
       c.setChecked(vault.appOn(a.getKey()));
       c.setOnCheckedChangeListener((v, on) -> vault.setApp(a.getKey(), on));
